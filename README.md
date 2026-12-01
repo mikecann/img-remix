@@ -12,13 +12,13 @@ Windows · macOS
 
 ## What it is
 
-This one's a little terminal chat for editing images with AI. You point it at an image, type what you want, and Gemini 3 Pro makes a new image from your picture and your prompt.
+This one's a little terminal chat for editing images with AI. You point it at an image, type what you want, and Gemini 3.1 Flash Image makes a new image from your picture and your prompt.
 
 Each result is saved as a numbered file next to the original, so you can keep going and nothing gets overwritten. There's also a one-shot mode if you just want a single result without the chat.
 
 Previously called `generate-from-image`.
 
-The intro describes the original model. The current code tries Gemini 3.1 Flash first, then other Gemini image models if it gets rate-limited. Each result takes the next number that isn't already used, so nothing is overwritten.
+If Gemini 3.1 Flash Image is rate-limited, it tries other Gemini image models. Each result takes the next number that isn't already used, so nothing is overwritten.
 
 ![img-remix screenshot](docs/ss1.png)
 
@@ -120,7 +120,7 @@ Only rate-limit errors (`429`) trigger the next model. Edit that list if you wan
 
 ## Troubleshooting and removal
 
-If the API key is missing, check `.env` beside `index.ts`. The CLI loads it from the clone, even when you run from an image's folder. If a model fails, the terminal prints the error. One-shot mode currently exits with code 0 even after a generation error, so check for the saved file before treating a run as successful.
+If the API key is missing, check `.env` beside `index.ts`. The CLI loads it from the clone, even when you run from an image's folder. If a model fails, the terminal prints the error. One-shot mode exits with code 1 when no image was saved. If at least one variation saved, it exits 0, so with `--variations` above 1 check the output for `ERROR (variation` lines.
 
 Windows removal: `powershell -ExecutionPolicy Bypass -File .\uninstall.ps1`. Pass the same `-ToolsDir` if you installed to a custom directory. This removes the tool's launchers, converted icon and Explorer verbs, and leaves other tools and the shared submenu alone. It keeps your clone, `.env`, and PATH entry.
 
@@ -133,7 +133,7 @@ bun install --frozen-lockfile
 bun test
 bunx tsc --noEmit
 pwsh -NoProfile -File tests/parse-powershell.ps1
-bash -n img-remix install.sh uninstall.sh tests/mac-install.test.sh
+for f in img-remix install.sh uninstall.sh tests/mac-install.test.sh; do bash -n "$f"; done
 bash tests/mac-install.test.sh
 ```
 

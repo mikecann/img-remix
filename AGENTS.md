@@ -29,7 +29,7 @@ going through cmd.exe; `img-remix` is the macOS launcher.
 - Parse all `.ps1` files with `pwsh -NoProfile -File tests/parse-powershell.ps1`.
   Test Windows scripts directly on Windows and check exit codes. The Windows
   installer smoke test is restricted to ephemeral CI runners because it uses HKCU.
-- Run `bash -n img-remix install.sh uninstall.sh` for shell syntax checks.
+- Run `for f in img-remix install.sh uninstall.sh; do bash -n "$f"; done` for shell syntax checks.
 - Keep existing screenshots. Use plain, friendly writing without em or en dashes.
 - Start PR descriptions with `## Why`, explaining what prompted the change.
 

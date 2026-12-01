@@ -19,7 +19,7 @@ jobs:
         run: ./tests/parse-powershell.ps1
       - name: Check shell scripts
         if: runner.os == 'macOS'
-        run: bash -n img-remix install.sh uninstall.sh tests/mac-install.test.sh
+        run: for f in img-remix install.sh uninstall.sh tests/mac-install.test.sh; do bash -n "$f"; done
       - name: Check Windows installation and removal
         if: runner.os == 'Windows'
         shell: pwsh
