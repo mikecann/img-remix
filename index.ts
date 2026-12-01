@@ -262,7 +262,11 @@ async function generateOne(prompt: string, dataUrl: string, model: string): Prom
   const data    = await res.json() as any;
   // OpenRouter can answer 200 with only an error object (a provider failure).
   const message = data.choices?.[0]?.message;
-  if (!message) throw new NoImageError(`No image in response: ${data.error?.message ?? 'the response had no choices'}`);
+  if (!message) {
+    // A rate limit can come back as a 200 with an error object: still try the next model.
+    if (Number(data.error?.code) === 429) throw new Error(`HTTP 429: ${data.error?.message ?? 'rate limited'}`);
+    throw new NoImageError(`No image in response: ${data.error?.message ?? 'the response had no choices'}`);
+  }
   const images  = message.images as Array<{ image_url: { url: string } }> | undefined;
 
   if (!images?.length) {
@@ -271,8 +275,18 @@ async function generateOne(prompt: string, dataUrl: string, model: string): Prom
 
   const b64Data = images[0].image_url?.url?.split(',', 2)[1];
   if (!b64Data) throw new NoImageError('No image in response: the image data was empty');
-  const outPath = nextOutputPath();
-  writeFileSync(outPath, Buffer.from(b64Data, 'base64'), { flag: 'wx' });
+  // The image is paid for by now: if another run took this name meanwhile (or a dangling
+  // link sits there), take the next one rather than throw the result away.
+  let outPath = nextOutputPath();
+  for (;;) {
+    try {
+      writeFileSync(outPath, Buffer.from(b64Data, 'base64'), { flag: 'wx' });
+      break;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+      outPath = nextOutputPath();
+    }
+  }
 
   lastOutPath = outPath;
   console.log(`  \x1b[32mSaved : ${basename(outPath)}\x1b[0m`);

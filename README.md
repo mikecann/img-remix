@@ -18,7 +18,7 @@ Each result is saved as a numbered file next to the original, so you can keep go
 
 Previously called `generate-from-image`.
 
-The intro describes the original model. The current code tries Gemini 3.1 Flash first, then other Gemini image models if it gets rate-limited. Numbering carries on from the highest result already in the folder.
+The intro describes the original model. The current code tries Gemini 3.1 Flash first, then other Gemini image models if it gets rate-limited. Each result takes the next number that isn't already used, so nothing is overwritten.
 
 ![img-remix screenshot](docs/ss1.png)
 
