@@ -7,6 +7,8 @@ BIN_DIR="$TEST_DIR/bin with spaces"
 bash "$REPO_DIR/install.sh" "$BIN_DIR"
 bash "$REPO_DIR/install.sh" "$BIN_DIR"
 [[ "$(readlink "$BIN_DIR/img-remix")" == "$REPO_DIR/img-remix" ]]
+# A project .env in the working folder must not be loaded by Bun before the clone's own.
+grep -q -- '--no-env-file' "$REPO_DIR/img-remix"
 # Exercise the installed symlink from outside the clone. Invalid flags prevent API calls.
 if (cd "$TEST_DIR" && OPENROUTER_API_KEY=offline-test-key "$BIN_DIR/img-remix" --variations 0 > "$TEST_DIR/output" 2>&1); then
   echo 'CLI unexpectedly accepted invalid variations' >&2

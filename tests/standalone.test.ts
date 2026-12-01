@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
-import { mkdtempSync, copyFileSync, writeFileSync, symlinkSync, rmSync, readFileSync } from 'node:fs';
+import { mkdtempSync, copyFileSync, writeFileSync, symlinkSync, rmSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -32,6 +32,47 @@ test('one-shot CLI loads its own .env from another working directory and uses th
   expect(result.stdout.toString()).toContain('IMG REMIX');
   expect(result.stderr.toString()).not.toContain('ERROR');
   expect(readFileSync(join(dir, 'input image-generated-001.png'), 'utf8')).toBe('offline-result');
+});
+
+function setUp(mock: string): string {
+  const dir = mkdtempSync(join(tmpdir(), 'img-remix test '));
+  dirs.push(dir);
+  copyFileSync(join(import.meta.dirname, '../index.ts'), join(dir, 'index.ts'));
+  copyFileSync(join(import.meta.dirname, '../open.ts'), join(dir, 'open.ts'));
+  symlinkSync(join(import.meta.dirname, '../node_modules'), join(dir, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
+  writeFileSync(join(dir, '.env'), 'OPENROUTER_API_KEY=offline-test-key\n');
+  writeFileSync(join(dir, 'input image.png'), 'reference');
+  writeFileSync(join(dir, 'mock.ts'), mock);
+  return dir;
+}
+
+function runOneShot(dir: string) {
+  const env = { ...process.env };
+  delete env.OPENROUTER_API_KEY;
+  return Bun.spawnSync([process.execPath, '--preload', join(dir, 'mock.ts'), join(dir, 'index.ts'), join(dir, 'input image.png'), '--prompt', 'Make it blue'], { cwd: tmpdir(), env });
+}
+
+test('one-shot CLI never overwrites an earlier result', () => {
+  const dir = setUp(`globalThis.fetch = async () => Response.json({ choices: [{ message: { images: [{ image_url: { url: 'data:image/png;base64,b2ZmbGluZS1yZXN1bHQ=' } }] } }] });`);
+  writeFileSync(join(dir, 'input image-generated-001.png'), 'earlier result');
+  const result = runOneShot(dir);
+  expect(result.exitCode).toBe(0);
+  expect(readFileSync(join(dir, 'input image-generated-001.png'), 'utf8')).toBe('earlier result');
+  expect(readFileSync(join(dir, 'input image-generated-002.png'), 'utf8')).toBe('offline-result');
+});
+
+test('one-shot CLI exits non-zero when the model answers without an image', () => {
+  const dir = setUp(`globalThis.fetch = async () => Response.json({ choices: [{ message: { content: "I can't edit that image." } }] });`);
+  const result = runOneShot(dir);
+  expect(result.exitCode).not.toBe(0);
+  expect(existsSync(join(dir, 'input image-generated-001.png'))).toBe(false);
+});
+
+test('one-shot CLI reports an error-only response instead of crashing', () => {
+  const dir = setUp(`globalThis.fetch = async () => Response.json({ error: { message: 'provider unavailable', code: 502 } });`);
+  const result = runOneShot(dir);
+  expect(result.exitCode).not.toBe(0);
+  expect(result.stderr.toString()).toContain('provider unavailable');
 });
 
 test('one-shot CLI exits non-zero when every variation fails', () => {
