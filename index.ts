@@ -212,10 +212,19 @@ if (batchPrompt !== null) {
 let genCount    = 0;
 let lastOutPath: string | null = null;
 
+// Numbering carries on past results from earlier runs, so nothing is overwritten.
 function nextOutputPath(): string {
-  genCount++;
-  return join(imageDir, `${imageName}-generated-${String(genCount).padStart(3, '0')}.png`);
+  let path: string;
+  do {
+    genCount++;
+    path = join(imageDir, `${imageName}-generated-${String(genCount).padStart(3, '0')}.png`);
+  } while (existsSync(path));
+  return path;
 }
+
+// A reply without an image (a refusal, a text-only answer) is a failed variation,
+// not a rate limit, so it isn't retried on another model.
+class NoImageError extends Error {}
 
 async function generateOne(prompt: string, dataUrl: string, model: string): Promise<void> {
   const imageConfig: Record<string, string> = {};
@@ -251,18 +260,33 @@ async function generateOne(prompt: string, dataUrl: string, model: string): Prom
   if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
 
   const data    = await res.json() as any;
-  const message = data.choices[0].message;
+  // OpenRouter can answer 200 with only an error object (a provider failure).
+  const message = data.choices?.[0]?.message;
+  if (!message) {
+    // A rate limit can come back as a 200 with an error object: still try the next model.
+    if (Number(data.error?.code) === 429) throw new Error(`HTTP 429: ${data.error?.message ?? 'rate limited'}`);
+    throw new NoImageError(`No image in response: ${data.error?.message ?? 'the response had no choices'}`);
+  }
   const images  = message.images as Array<{ image_url: { url: string } }> | undefined;
 
   if (!images?.length) {
-    console.error('  \x1b[31mERROR: No image in response.\x1b[0m');
-    if (message.content) console.log(`  Model said: ${message.content}`);
-    return;
+    throw new NoImageError(`No image in response.${message.content ? ` Model said: ${message.content}` : ''}`);
   }
 
-  const b64Data = images[0].image_url.url.split(',', 2)[1];
-  const outPath = nextOutputPath();
-  writeFileSync(outPath, Buffer.from(b64Data, 'base64'));
+  const b64Data = images[0].image_url?.url?.split(',', 2)[1];
+  if (!b64Data) throw new NoImageError('No image in response: the image data was empty');
+  // The image is paid for by now: if another run took this name meanwhile (or a dangling
+  // link sits there), take the next one rather than throw the result away.
+  let outPath = nextOutputPath();
+  for (;;) {
+    try {
+      writeFileSync(outPath, Buffer.from(b64Data, 'base64'), { flag: 'wx' });
+      break;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+      outPath = nextOutputPath();
+    }
+  }
 
   lastOutPath = outPath;
   console.log(`  \x1b[32mSaved : ${basename(outPath)}\x1b[0m`);
@@ -278,7 +302,7 @@ async function generateOneWithFallback(prompt: string, dataUrl: string): Promise
       return;
     } catch (err) {
       const msg = String(err);
-      if (msg.includes('429')) {
+      if (!(err instanceof NoImageError) && msg.includes('429')) {
         console.warn(`  \x1b[33mWARNING: ${model} is rate-limited (429). Downgrading to next model...\x1b[0m`);
       } else {
         throw err;

@@ -27,7 +27,7 @@ if (-not $SkipPathCheck) {
 New-Item -ItemType Directory -Path $ToolsDir -Force | Out-Null
 Write-BatStub 'img-remix' @"
 @echo off
-bun run "$PSScriptRoot\index.ts" %*
+bun --no-env-file run "$PSScriptRoot\index.ts" %*
 "@ $ToolsDir
 
 $iconsDir = Join-Path $env:LOCALAPPDATA 'img-remix\icons'
