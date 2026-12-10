@@ -12,13 +12,13 @@ Windows · macOS
 
 ## What it is
 
-This one's a little terminal chat for editing images with AI. You point it at an image, type what you want, and Gemini 3.1 Flash Image makes a new image from your picture and your prompt.
+This one's a little terminal chat for editing images with AI. You point it at an image, type what you want, and Google's newest Gemini image model makes a new image from your picture and your prompt.
 
 Each result is saved as a numbered file next to the original, so you can keep going and nothing gets overwritten. There's also a one-shot mode if you just want a single result without the chat.
 
 Previously called `generate-from-image`.
 
-If Gemini 3.1 Flash Image is rate-limited, it tries other Gemini image models. Each result takes the next number that isn't already used, so nothing is overwritten.
+If that model is rate-limited, it tries the two before it. Each result takes the next number that isn't already used, so nothing is overwritten.
 
 ![img-remix screenshot](docs/ss1.png)
 
@@ -110,13 +110,11 @@ The default aspect and size are `auto`, which lets the model decide.
 
 ## Models
 
-The `MODELS` list in `index.ts` currently tries:
+Each run asks OpenRouter for its current models and uses the newest Google image model, so when a new one comes out you get it without updating anything. The header prints which one it picked. Lite models and `:batch` variants are skipped.
 
-1. `google/gemini-3.1-flash-image-preview`
-2. `google/gemini-2.5-flash-image`
-3. `google/gemini-3-pro-image-preview`
+The next two newest are the fallbacks. Only rate-limit errors (`429`) trigger the next model.
 
-Only rate-limit errors (`429`) trigger the next model. Edit that list if you want to change the order or model names.
+If the list can't be loaded, it uses `OFFLINE_MODEL_IDS` in `models.ts`. To use a different provider or change what's skipped, edit `models.ts`.
 
 ## Troubleshooting and removal
 

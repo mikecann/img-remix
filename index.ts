@@ -9,12 +9,8 @@ import { readFileSync, writeFileSync, existsSync } from 'fs';
 import { join, extname, basename, dirname, resolve } from 'path';
 import { configDotenv } from 'dotenv';
 import { openPath } from './open';
+import { fetchModelIdsToTry } from './models';
 
-const MODELS  = [
-  'google/gemini-3.1-flash-image-preview',
-  'google/gemini-2.5-flash-image',
-  'google/gemini-3-pro-image-preview',
-];
 const API_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const SEP     = '  ' + '\u2500'.repeat(58);
 
@@ -96,7 +92,7 @@ function parseCli(argv: string[]): {
 // Load .env beside this entry point, even when launched from another directory.
 // ---------------------------------------------------------------------------
 
-configDotenv({ path: join(import.meta.dirname, '.env') });
+configDotenv({ path: join(import.meta.dirname, '.env'), quiet: true });
 
 const apiKey = process.env.OPENROUTER_API_KEY;
 if (!apiKey) {
@@ -129,6 +125,9 @@ const mimeMap: Record<string, string> = {
   '.gif': 'image/gif',  '.bmp':  'image/bmp',
 };
 const mimeType = mimeMap[imageExt] ?? 'image/jpeg';
+
+// The newest Google image model first, then the ones to fall back to.
+const MODELS = await fetchModelIdsToTry();
 
 // ---------------------------------------------------------------------------
 // Header

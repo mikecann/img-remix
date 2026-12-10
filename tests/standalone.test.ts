@@ -11,6 +11,7 @@ test('one-shot CLI loads its own .env from another working directory and uses th
   dirs.push(dir);
   copyFileSync(join(import.meta.dirname, '../index.ts'), join(dir, 'index.ts'));
   copyFileSync(join(import.meta.dirname, '../open.ts'), join(dir, 'open.ts'));
+  copyFileSync(join(import.meta.dirname, '../models.ts'), join(dir, 'models.ts'));
   symlinkSync(join(import.meta.dirname, '../node_modules'), join(dir, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
   writeFileSync(join(dir, '.env'), 'OPENROUTER_API_KEY=offline-test-key\n');
   writeFileSync(join(dir, 'input image.png'), 'reference');
@@ -39,6 +40,7 @@ function setUp(mock: string): string {
   dirs.push(dir);
   copyFileSync(join(import.meta.dirname, '../index.ts'), join(dir, 'index.ts'));
   copyFileSync(join(import.meta.dirname, '../open.ts'), join(dir, 'open.ts'));
+  copyFileSync(join(import.meta.dirname, '../models.ts'), join(dir, 'models.ts'));
   symlinkSync(join(import.meta.dirname, '../node_modules'), join(dir, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
   writeFileSync(join(dir, '.env'), 'OPENROUTER_API_KEY=offline-test-key\n');
   writeFileSync(join(dir, 'input image.png'), 'reference');
@@ -80,6 +82,7 @@ test('one-shot CLI exits non-zero when every variation fails', () => {
   dirs.push(dir);
   copyFileSync(join(import.meta.dirname, '../index.ts'), join(dir, 'index.ts'));
   copyFileSync(join(import.meta.dirname, '../open.ts'), join(dir, 'open.ts'));
+  copyFileSync(join(import.meta.dirname, '../models.ts'), join(dir, 'models.ts'));
   symlinkSync(join(import.meta.dirname, '../node_modules'), join(dir, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
   writeFileSync(join(dir, '.env'), 'OPENROUTER_API_KEY=offline-test-key\n');
   writeFileSync(join(dir, 'input image.png'), 'reference');
@@ -91,4 +94,24 @@ test('one-shot CLI exits non-zero when every variation fails', () => {
   const result = Bun.spawnSync([process.execPath, '--preload', join(dir, 'mock.ts'), join(dir, 'index.ts'), join(dir, 'input image.png'), '--prompt', 'Make it blue'], { cwd: tmpdir(), env });
   expect(result.exitCode).not.toBe(0);
   expect(result.stderr.toString()).toContain('ERROR');
+});
+
+test('one-shot CLI uses the newest Google image model from OpenRouter\'s live list', () => {
+  const dir = setUp(`
+    globalThis.fetch = async (url, options) => {
+      if (String(url).endsWith('/models')) {
+        return Response.json({ data: [
+          { id: 'google/gemini-older-image', created: 1, architecture: { output_modalities: ['image', 'text'] } },
+          { id: 'google/gemini-newest-image', created: 2, architecture: { output_modalities: ['image', 'text'] } },
+        ] });
+      }
+      const model = JSON.parse(options.body).model;
+      if (model !== 'google/gemini-newest-image') throw new Error('Wrong model: ' + model);
+      return Response.json({ choices: [{ message: { images: [{ image_url: { url: 'data:image/png;base64,b2ZmbGluZS1yZXN1bHQ=' } }] } }] });
+    };
+  `);
+  const result = runOneShot(dir);
+  expect(result.stderr.toString()).not.toContain('ERROR');
+  expect(result.exitCode).toBe(0);
+  expect(result.stdout.toString()).toContain('Model : google/gemini-newest-image');
 });
